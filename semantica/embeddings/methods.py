@@ -118,7 +118,11 @@ def generate_embeddings(
     """
     # Check for custom method in registry
     custom_method = method_registry.get("generation", method)
-    if custom_method:
+    # Identity guard: the registry maps built-in aliases (e.g. "default")
+    # onto this very function (see the register() calls at the bottom of
+    # this module); dispatching to ourselves re-enters with the same
+    # default method and recurses until the interpreter limit (#994).
+    if custom_method is not generate_embeddings and custom_method:
         try:
             return custom_method(data, data_type=data_type, **kwargs)
         except Exception as e:
@@ -166,7 +170,9 @@ def embed_text(
     """
     # Check for custom method in registry
     custom_method = method_registry.get("text", method)
-    if custom_method:
+    # Same identity guard as generate_embeddings: "sentence_transformers",
+    # "fastembed" and "fallback" are registered as this function itself.
+    if custom_method is not embed_text and custom_method:
         try:
             return custom_method(text, **kwargs)
         except Exception as e:
@@ -226,7 +232,8 @@ def calculate_similarity(
     """
     # Check for custom method in registry
     custom_method = method_registry.get("similarity", method)
-    if custom_method:
+    # Same identity guard: "cosine"/"euclidean" alias this function.
+    if custom_method is not calculate_similarity and custom_method:
         try:
             return custom_method(embedding1, embedding2, **kwargs)
         except Exception as e:
@@ -273,7 +280,8 @@ def pool_embeddings(
     """
     # Check for custom method in registry
     custom_method = method_registry.get("pooling", method)
-    if custom_method:
+    # Same identity guard: every pooling alias maps to this function.
+    if custom_method is not pool_embeddings and custom_method:
         try:
             return custom_method(embeddings, **kwargs)
         except Exception as e:
