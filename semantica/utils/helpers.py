@@ -407,6 +407,10 @@ def flatten_dict(
 
     Returns:
         Flattened dictionary
+
+    Raises:
+        ValueError: If two different input paths produce the same flattened
+            key — the collision would silently drop one value (#1010).
     """
     items = []
 
@@ -418,7 +422,24 @@ def flatten_dict(
         else:
             items.append((new_key, v))
 
-    return dict(items)
+    result = dict(items)
+
+    # #1010: a top-level key that already contains the separator can collide
+    # with a key generated from a nested dict — e.g. {"a.b": 1, "a": {"b": 2}}
+    # both produce "a.b". The old code silently overwrote one value with the
+    # other. Raise instead so the caller knows data would be lost.
+    if len(result) < len(items):
+        seen = set()
+        for key, _ in items:
+            if key in seen:
+                raise ValueError(
+                    f"Key collision while flattening dictionary: '{key}'. "
+                    f"Two different input paths produce the same flattened key; "
+                    f"one value would be silently dropped."
+                )
+            seen.add(key)
+
+    return result
 
 
 def get_nested_value(
