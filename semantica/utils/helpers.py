@@ -412,32 +412,34 @@ def flatten_dict(
         ValueError: If two different input paths produce the same flattened
             key — the collision would silently drop one value (#1010).
     """
-    items = []
+    # Built as a dict directly, checking for collisions on insertion: a
+    # top-level key that already contains the separator can collide with a
+    # key generated from a nested dict — e.g. {"a.b": 1, "a": {"b": 2}} both
+    # produce "a.b". The old code silently overwrote one value with the
+    # other. Detecting during construction also skips the separate post-hoc
+    # rescan the first version of this fix needed.
+    result: Dict[str, Any] = {}
 
     for k, v in d.items():
         new_key = f"{parent_key}{sep}{k}" if parent_key else k
 
         if isinstance(v, dict):
-            items.extend(flatten_dict(v, new_key, sep=sep).items())
+            for flat_key, flat_value in flatten_dict(v, new_key, sep=sep).items():
+                if flat_key in result:
+                    raise ValueError(
+                        f"Key collision while flattening dictionary: '{flat_key}'. "
+                        f"Two different input paths produce the same flattened key; "
+                        f"one value would be silently dropped."
+                    )
+                result[flat_key] = flat_value
         else:
-            items.append((new_key, v))
-
-    result = dict(items)
-
-    # #1010: a top-level key that already contains the separator can collide
-    # with a key generated from a nested dict — e.g. {"a.b": 1, "a": {"b": 2}}
-    # both produce "a.b". The old code silently overwrote one value with the
-    # other. Raise instead so the caller knows data would be lost.
-    if len(result) < len(items):
-        seen = set()
-        for key, _ in items:
-            if key in seen:
+            if new_key in result:
                 raise ValueError(
-                    f"Key collision while flattening dictionary: '{key}'. "
+                    f"Key collision while flattening dictionary: '{new_key}'. "
                     f"Two different input paths produce the same flattened key; "
                     f"one value would be silently dropped."
                 )
-            seen.add(key)
+            result[new_key] = v
 
     return result
 
